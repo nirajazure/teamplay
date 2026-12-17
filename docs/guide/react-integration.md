@@ -138,11 +138,17 @@ Until the group reveals its content for the first time, default Suspense
 boundaries added by `observer()` are consolidated into the group boundary.
 TeamPlay automatically schedules retries for initial `useSub()`,
 `useBatchSub()`, and `useSuspendMemo()` promises, as well as any other thenable
-thrown directly while rendering an `observer()` component. After the initial
-content commits, observer boundaries become local again so a later suspended
-interaction does not hide the whole revealed group. An observer with an
-explicit `suspenseProps.fallback` always keeps its own boundary. Outside
-`SuspenseGroup`, observer behavior is unchanged.
+thrown directly while rendering an `observer()` component. An observer that
+mounts after the initial content commits gets a local boundary, so a later
+interaction that mounts a suspending observer does not hide the whole revealed
+group. An observer keeps the boundary shape of its first render: one that
+rendered in the initial content stays without a boundary of its own, so its
+first re-render after the reveal doesn't remount its subtree. If such an
+observer suspends again later, the group shows its fallback and hides its
+content until the observer resolves; React keeps that content mounted and shows
+it again unchanged. An observer with an explicit `suspenseProps.fallback`
+always keeps its own boundary. Outside `SuspenseGroup`, observer behavior is
+unchanged.
 
 TeamPlay cannot intercept a promise thrown later by an arbitrary non-observer
 descendant because React evaluates that descendant in a separate fiber. For a

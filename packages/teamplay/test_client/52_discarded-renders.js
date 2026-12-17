@@ -4,13 +4,14 @@
 // reactions, caches, $() values and useSub() leases, including leases that
 // were acquired synchronously because the data was already loaded.
 import '../src/diagnostics/index.ts' // 'teamplay/diagnostics' first, as an app does
-import { createElement as el, Suspense } from 'react'
+import { createElement as el, Suspense, useContext } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from '@jest/globals'
 import { act, cleanup, render } from '@testing-library/react'
 import { $, diagnostics, observer, sub, unsub, useSub, __DEBUG_SIGNALS_CACHE__ as signalsCache } from '../src/index.ts'
 import { docSubscriptions } from '../src/orm/Doc.js'
 import { querySubscriptions } from '../src/orm/Query.js'
 import { getConnection } from '../src/orm/connection.ts'
+import { ComponentMetaContext } from '../src/react/helpers.ts'
 import { getSubscriptionGcDelay, setSubscriptionGcDelay } from '../src/orm/subscriptionGcDelay.ts'
 import { runGc } from '../test/_helpers.js'
 import connect from '../src/connect/test.js'
@@ -83,6 +84,31 @@ describe('observer render attempts discarded before mount', () => {
     expect(diagnostics.snapshot().react.leases.tracked).toBe(0)
     await unsub($held)
     await unsub($heldQuery)
+  })
+
+  it('run the destroy callbacks a collected wrapper still holds, past one that throws', async () => {
+    const calls = { failing: 0, after: 0 }
+    let renders = 0
+    const Holder = observer(function DiscardedHolder () {
+      renders++
+      const { cache } = useContext(ComponentMetaContext)
+      cache.onDestroy(() => {
+        calls.failing++
+        throw Error('expected cleanup failure')
+      })
+      cache.onDestroy(() => { calls.after++ })
+      return el('i', {}, 'held')
+    })
+    const view = render(el(Suspense, { fallback: el('span', {}, 'Loading') }, el(Holder), el(NeverReady)))
+    expect(view.container.textContent).toBe('Loading')
+    view.unmount()
+    // React keeps the discarded attempt reachable until the thrown promise settles
+    await act(async () => { await wait(200) })
+    await runGc()
+    await act(async () => { await wait(50) })
+    await runGc()
+    expect(renders).toBeGreaterThan(0)
+    expect(calls).toEqual({ failing: renders, after: renders })
   })
 
   it('leave no wrappers, reactions, leases, owners or signals behind', async () => {

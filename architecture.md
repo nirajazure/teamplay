@@ -659,10 +659,19 @@ it, and if StrictMode's effect replay (mount, unmount, mount) destroyed the
 reaction, the mount effect re-renders to create a new one.
 
 `SuspenseGroup` consolidates default observer boundaries only until its content
-is revealed for the first time. Once that initial content commits, observer
-boundaries become local again. This preserves the shared startup fallback while
+is revealed for the first time. An observer that mounts after that initial
+commit gets a local boundary. This preserves the shared startup fallback while
 preventing a later interaction that mounts a suspending observer from hiding or
 restarting the entire committed group.
+
+Each wrapper decides its shape on its first render and keeps it
+(`inheritsSuspenseRef`). A wrapper that rendered its contents bare before the
+reveal and wrapped them in a `<Suspense>` on a later render would change the
+element type at that spot, and React would unmount and mount its whole subtree
+the first time it re-rendered after the reveal. The cost: a wrapper from the
+initial commit has no boundary of its own, so if it suspends again its nearest
+boundary is the group's, which hides the group's content (kept mounted) until
+it resolves.
 
 ## Diagnostics
 

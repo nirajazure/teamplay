@@ -124,9 +124,18 @@ export default function wrapIntoSuspense ({
 
   let SuspenseWrapper = (props, ref) => {
     const suspenseGroup = useContext(SuspenseGroupContext)
-    const inheritsSuspense = (
-      !!suspenseGroup && !suspenseGroup.hasRevealedContent
-    )
+    // Decided on the first render and kept: a wrapper that rendered its
+    // contents bare before the group's first reveal and wrapped them in a
+    // <Suspense> on a later render would change the element type at that
+    // spot, and React would unmount and mount the whole subtree again (its
+    // state, DOM and subscriptions) the first time it re-renders after the
+    // reveal. A wrapper from the first commit stays bare, so a later
+    // suspension in it goes to the nearest boundary above (the group's).
+    const inheritsSuspenseRef = useRef()
+    if (inheritsSuspenseRef.current === undefined) {
+      inheritsSuspenseRef.current = !!suspenseGroup && !suspenseGroup.hasRevealedContent
+    }
+    const inheritsSuspense = inheritsSuspenseRef.current
     const componentId = useId()
     const componentMetaRef = useRef()
     const admRef = useRef()

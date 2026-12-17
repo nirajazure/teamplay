@@ -68,7 +68,43 @@ describe('SuspenseGroup', () => {
     })
   })
 
-  it('keeps the group revealed when an initially mounted observer suspends later', async () => {
+  it('keeps the subtree of an observer from the first commit when it re-renders after the reveal', async () => {
+    const lifecycle = []
+
+    const Child = observer(({ count }) => {
+      useLayoutEffect(() => {
+        lifecycle.push('mount')
+        return () => lifecycle.push('unmount')
+      }, [])
+      return el('div', { 'data-testid': 'first-commit-child' }, String(count))
+    })
+
+    const Parent = () => {
+      const [count, setCount] = useState(0)
+      return el(Fragment, null,
+        el('button', {
+          'data-testid': 'rerender-first-commit-child',
+          onClick: () => setCount(value => value + 1)
+        }, 'Re-render'),
+        el(Child, { count })
+      )
+    }
+
+    const { container } = render(el(SuspenseGroup, { fallback: null }, el(Parent)))
+    const child = container.querySelector('[data-testid="first-commit-child"]')
+
+    for (const expected of ['1', '2']) {
+      await act(async () => {
+        container.querySelector('[data-testid="rerender-first-commit-child"]').click()
+        await Promise.resolve()
+      })
+      expect(container.querySelector('[data-testid="first-commit-child"]') === child).toBe(true)
+      expect(child.textContent).toBe(expected)
+    }
+    expect(lifecycle).toEqual(['mount'])
+  })
+
+  it('hides the group while an observer from the first commit suspends again, then shows the same nodes', async () => {
     const wake = deferred()
     let ready = false
 
@@ -79,7 +115,7 @@ describe('SuspenseGroup', () => {
 
     const Parent = observer(() => {
       const [load, setLoad] = useState(false)
-      return el('div', {},
+      return el('div', { 'data-testid': 'mounted-parent' },
         el('button', {
           'data-testid': 'load-mounted-child',
           onClick: () => setLoad(true)
@@ -94,15 +130,20 @@ describe('SuspenseGroup', () => {
       }, el(Parent))
     )
 
-    expect(container.querySelector('[data-testid="mounted-child"]')?.textContent).toBe('Idle')
+    const parent = container.querySelector('[data-testid="mounted-parent"]')
+    const child = container.querySelector('[data-testid="mounted-child"]')
+    expect(child?.textContent).toBe('Idle')
 
     await act(async () => {
       container.querySelector('[data-testid="load-mounted-child"]').click()
       await Promise.resolve()
     })
 
-    expect(container.querySelector('[data-testid="group-fallback"]')).toBeFalsy()
-    expect(container.querySelector('[data-testid="load-mounted-child"]')).toBeTruthy()
+    // The child has no boundary of its own: the group's boundary shows its
+    // fallback and hides the group's content, which stays mounted.
+    expect(container.querySelector('[data-testid="group-fallback"]')).toBeTruthy()
+    expect(container.querySelector('[data-testid="mounted-parent"]') === parent).toBe(true)
+    expect(parent.style.display).toBe('none')
 
     await act(async () => {
       ready = true
@@ -113,6 +154,10 @@ describe('SuspenseGroup', () => {
     await waitFor(() => {
       expect(container.querySelector('[data-testid="mounted-child"]')?.textContent).toBe('Ready')
     })
+    expect(container.querySelector('[data-testid="group-fallback"]')).toBeFalsy()
+    expect(container.querySelector('[data-testid="mounted-parent"]') === parent).toBe(true)
+    expect(container.querySelector('[data-testid="mounted-child"]') === child).toBe(true)
+    expect(parent.style.display).not.toBe('none')
   })
 
   it('marks the group revealed before layout effects mount a suspended observer', async () => {
