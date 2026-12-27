@@ -583,6 +583,10 @@ export async function arrayUnshiftPublic (segments, value) {
   return arrayInsertPublic(segments, 0, [value])
 }
 
+// The list writes below change the list of a loaded document before they
+// return, as setPublicDoc() does: a grouped write (setDiffDeep()) shows its
+// lists together with its other fields. Only a document the connection has let
+// go is fetched first.
 export async function arrayInsertPublic (segments, index, values) {
   if (segments.length === 0) throw Error(ERRORS.publicDoc(segments))
   const [collection, docId] = segments
@@ -591,13 +595,9 @@ export async function arrayInsertPublic (segments, index, values) {
   if (!(collection && docId)) throw Error(ERRORS.publicDoc(segments))
   const doc = getConnection().get(collection, docId)
   const idFields = getIdFieldsForSegments([collection, docId])
-  const docState = await resolvePublicDocStateWithLocalRecovery({
-    collection,
-    docId,
-    doc,
-    idFields,
-    hydrateDocDataFromLocal: true
-  })
+  const docParams = { collection, docId, doc, idFields, hydrateDocDataFromLocal: true }
+  let docState = resolvePublicDocState(docParams)
+  if (!docState.exists) docState = await resolvePublicDocStateWithLocalRecovery(docParams)
   if (!docState.exists) throw Error(ERRORS.nonExistingDoc(segments))
   let current = getRaw(segments)
   if (current == null) {
@@ -646,13 +646,9 @@ export async function arrayRemovePublic (segments, index, howMany = 1) {
   if (!(collection && docId)) throw Error(ERRORS.publicDoc(segments))
   const doc = getConnection().get(collection, docId)
   const idFields = getIdFieldsForSegments([collection, docId])
-  const docState = await resolvePublicDocStateWithLocalRecovery({
-    collection,
-    docId,
-    doc,
-    idFields,
-    hydrateDocDataFromLocal: true
-  })
+  const docParams = { collection, docId, doc, idFields, hydrateDocDataFromLocal: true }
+  let docState = resolvePublicDocState(docParams)
+  if (!docState.exists) docState = await resolvePublicDocStateWithLocalRecovery(docParams)
   if (!docState.exists) throw Error(ERRORS.nonExistingDoc(segments))
   const arr = getRaw(segments) || []
   const removed = arr.slice(index, index + howMany)
@@ -670,13 +666,9 @@ export async function arrayMovePublic (segments, from, to, howMany = 1) {
   if (!(collection && docId)) throw Error(ERRORS.publicDoc(segments))
   const doc = getConnection().get(collection, docId)
   const idFields = getIdFieldsForSegments([collection, docId])
-  const docState = await resolvePublicDocStateWithLocalRecovery({
-    collection,
-    docId,
-    doc,
-    idFields,
-    hydrateDocDataFromLocal: true
-  })
+  const docParams = { collection, docId, doc, idFields, hydrateDocDataFromLocal: true }
+  let docState = resolvePublicDocState(docParams)
+  if (!docState.exists) docState = await resolvePublicDocStateWithLocalRecovery(docParams)
   if (!docState.exists) throw Error(ERRORS.nonExistingDoc(segments))
   const arr = getRaw(segments) || []
   const len = arr.length
